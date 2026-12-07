@@ -1977,7 +1977,7 @@ fn render_folder_modals(app: &mut PhotoViewerApp, ctx: &egui::Context) {
                     );
                     ui.checkbox(
                         explorer_menu,
-                        "Add "Open in Flint" to Windows Explorer folder right-click menu",
+                        "Add 'Open in Flint' to Windows Explorer folder right-click menu",
                     );
                     ui.add_space(12.0);
                     ui.horizontal(|ui| {
@@ -2071,7 +2071,7 @@ fn render_folder_modals(app: &mut PhotoViewerApp, ctx: &egui::Context) {
                     if ui
                         .checkbox(
                             &mut ctx_menu,
-                            "Add "Open in Flint" to Explorer folder right-click menu",
+                            "Add 'Open in Flint' to Explorer folder right-click menu",
                         )
                         .changed()
                     {
@@ -2086,9 +2086,9 @@ fn render_folder_modals(app: &mut PhotoViewerApp, ctx: &egui::Context) {
                                 app.config.save();
                                 app.set_toast(
                                     if ctx_menu {
-                                        "Added "Open in Flint" to Explorer menu.".to_string()
+                                        "Added 'Open in Flint' to Explorer menu.".to_string()
                                     } else {
-                                        "Removed "Open in Flint" from Explorer menu.".to_string()
+                                        "Removed 'Open in Flint' from Explorer menu.".to_string()
                                     },
                                     false,
                                 );
