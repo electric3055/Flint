@@ -1,6 +1,6 @@
 [package]
 name = "flint"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "Fast, high-sharpness portable GPU photo browser for Windows"
 
@@ -24,6 +24,9 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
 ureq = "3"
 sha2 = "0.10"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
 
 [profile.release]
 opt-level = 3

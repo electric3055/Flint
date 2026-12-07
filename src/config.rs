@@ -31,9 +31,9 @@ pub struct AppConfig {
     /// Automatically check GitHub Releases for updates on startup.
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
-    /// Optional override for GitHub `owner/repo` (defaults to `updater::DEFAULT_GITHUB_REPO`).
+    /// When true, uses rigid uniform cards grid; when false, uses justified flow wall.
     #[serde(default)]
-    pub github_repo: String,
+    pub rigid_grid_mode: bool,
 }
 
 impl Default for AppConfig {
@@ -45,7 +45,7 @@ impl Default for AppConfig {
             associate_files: false,
             explorer_context_menu: false,
             auto_check_updates: true,
-            github_repo: String::new(),
+            rigid_grid_mode: false,
         }
     }
 }

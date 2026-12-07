@@ -14,7 +14,7 @@ use crate::{apply_theme, FolderModal, PhotoViewerApp, SelectionFocus};
 /// Subtle Lap-style gap between photos (in logical pixels) and soft tile corner rounding.
 const TILE_GAP: f32 = 4.0;
 const WALL_PADDING: f32 = 4.0;
-const TILE_RADIUS: f32 = 3.0;
+const TILE_RADIUS: f32 = 8.0;
 
 #[derive(Clone, Debug)]
 pub struct JustifiedRow {
@@ -35,6 +35,7 @@ pub struct JustifiedLayout {
     cached_target_h: f32,
     cached_version: u64,
     cached_count: usize,
+    cached_rigid: bool,
 }
 
 impl JustifiedLayout {
@@ -44,12 +45,14 @@ impl JustifiedLayout {
         avail_w: f32,
         target_h: f32,
         version: u64,
+        rigid_mode: bool,
     ) {
         let inner_w = (avail_w - WALL_PADDING * 2.0).max(64.0);
         if (self.cached_width - inner_w).abs() < 1.0
             && (self.cached_target_h - target_h).abs() < 0.1
             && self.cached_version == version
             && self.cached_count == photos.len()
+            && self.cached_rigid == rigid_mode
         {
             return;
         }
@@ -59,9 +62,37 @@ impl JustifiedLayout {
         self.cached_target_h = target_h;
         self.cached_version = version;
         self.cached_count = photos.len();
+        self.cached_rigid = rigid_mode;
 
         if photos.is_empty() {
             self.total_height = 0.0;
+            return;
+        }
+
+        if rigid_mode {
+            // Rigid uniform cards grid (square image box + compact 24px filename bar below)
+            let card_gap = 8.0_f32;
+            let card_w = (target_h + 12.0).max(80.0);
+            let card_h = target_h + 30.0;
+            let cols = ((inner_w + card_gap) / (card_w + card_gap))
+                .floor()
+                .max(1.0) as usize;
+            let mut y = WALL_PADDING;
+            let mut idx = 0usize;
+            while idx < photos.len() {
+                let end = (idx + cols).min(photos.len());
+                let widths = vec![card_w; end - idx];
+                self.rows.push(JustifiedRow {
+                    y_start: y,
+                    height: card_h,
+                    start_idx: idx,
+                    end_idx: end,
+                    widths,
+                });
+                y += card_h + card_gap;
+                idx = end;
+            }
+            self.total_height = y + WALL_PADDING;
             return;
         }
 
@@ -413,8 +444,24 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
             }
 
             ui.separator();
+            let layout_btn_text = if app.config.rigid_grid_mode {
+                "⊞ Cards"
+            } else {
+                "▤ Flow"
+            };
+            let layout_tip = if app.config.rigid_grid_mode {
+                "Rigid Cards view — click to switch to dynamic Flow wall"
+            } else {
+                "Dynamic Flow wall — click to switch to Rigid Cards view"
+            };
+            if ui.button(layout_btn_text).on_hover_text(layout_tip).clicked() {
+                app.config.rigid_grid_mode = !app.config.rigid_grid_mode;
+                app.config.save();
+                app.tile_anim_rects.clear();
+                app.last_visible_range = None;
+            }
             ui.label(
-                egui::RichText::new(format!("Row: {:.0}px (Ctrl+Wheel)", app.thumb_size))
+                egui::RichText::new(format!("Size: {:.0}px (Ctrl+Wheel)", app.thumb_size))
                     .size(11.0)
                     .color(egui::Color32::GRAY),
             );
@@ -425,12 +472,7 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                     .on_hover_text("Flint Settings (Windows Integration & Auto-Update)")
                     .clicked()
                 {
-                    let repo_input = if app.config.github_repo.is_empty() {
-                        crate::updater::DEFAULT_GITHUB_REPO.to_string()
-                    } else {
-                        app.config.github_repo.clone()
-                    };
-                    app.active_modal = Some(FolderModal::Settings { repo_input });
+                    app.active_modal = Some(FolderModal::Settings);
                 }
 
                 let theme_icon = if app.dark_mode { "☀" } else { "🌙" };
@@ -703,11 +745,13 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
             let avail_w = (ui.available_width() - scrollbar_reserve).max(64.0);
             let total_photos = app.photos.len();
 
+            let rigid_mode = app.config.rigid_grid_mode;
             app.justified_layout.ensure_updated(
                 &app.photos,
                 avail_w,
                 app.thumb_size,
                 app.layout_version,
+                rigid_mode,
             );
 
             // Cursor-anchored scroll compensation: keep the photo under the mouse cursor in place
@@ -838,7 +882,8 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                 egui::pos2(x, row.y_start),
                                 egui::vec2(tile_w, row.height),
                             );
-                            x += tile_w + TILE_GAP;
+                            let gap_x = if rigid_mode { 8.0 } else { TILE_GAP };
+                            x += tile_w + gap_x;
 
                             // Smooth card-glide interpolation from previous layout rect to new row/position
                             let draw_layout_rect =
@@ -891,6 +936,21 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                 }
                             }
 
+                            let img_box_rect = if rigid_mode {
+                                let card_bg = if dark_mode {
+                                    egui::Color32::from_rgb(22, 25, 31)
+                                } else {
+                                    egui::Color32::from_rgb(248, 249, 251)
+                                };
+                                ui.painter().rect_filled(tile_rect, TILE_RADIUS, card_bg);
+                                egui::Rect::from_min_max(
+                                    tile_rect.min + egui::vec2(5.0, 5.0),
+                                    egui::pos2(tile_rect.max.x - 5.0, tile_rect.max.y - 24.0),
+                                )
+                            } else {
+                                tile_rect
+                            };
+
                             // Paint HQ 768px texture if ready, else instant embedded EXIF preview
                             if let Some(texture) = photo.display_texture() {
                                 let tint = if is_cut {
@@ -898,10 +958,24 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                 } else {
                                     egui::Color32::WHITE
                                 };
+                                let paint_rect = if rigid_mode {
+                                    let [tw, th] = texture.resolution();
+                                    let ar = tw as f32 / th.max(1) as f32;
+                                    let bw = img_box_rect.width().max(1.0);
+                                    let bh = img_box_rect.height().max(1.0);
+                                    let fit_size = if bw / bh > ar {
+                                        egui::vec2(bh * ar, bh)
+                                    } else {
+                                        egui::vec2(bw, bw / ar.max(0.01))
+                                    };
+                                    egui::Rect::from_center_size(img_box_rect.center(), fit_size)
+                                } else {
+                                    img_box_rect
+                                };
                                 egui::Image::new(texture)
                                     .corner_radius(TILE_RADIUS)
                                     .tint(tint)
-                                    .paint_at(ui, tile_rect);
+                                    .paint_at(ui, paint_rect);
                             } else {
                                 let painter = ui.painter();
                                 let placeholder_bg = if dark_mode {
@@ -909,13 +983,42 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                 } else {
                                     egui::Color32::from_gray(225)
                                 };
-                                painter.rect_filled(tile_rect, TILE_RADIUS, placeholder_bg);
+                                painter.rect_filled(img_box_rect, TILE_RADIUS, placeholder_bg);
                                 painter.text(
-                                    tile_rect.center(),
+                                    img_box_rect.center(),
                                     egui::Align2::CENTER_CENTER,
                                     "⏳",
                                     egui::FontId::proportional(14.0),
                                     egui::Color32::GRAY,
+                                );
+                            }
+
+                            if rigid_mode {
+                                let painter = ui.painter();
+                                let filename = visual_text(
+                                    &photo
+                                        .meta
+                                        .path
+                                        .file_name()
+                                        .unwrap_or_default()
+                                        .to_string_lossy(),
+                                );
+                                let text_col = if dark_mode {
+                                    egui::Color32::from_gray(205)
+                                } else {
+                                    egui::Color32::from_gray(40)
+                                };
+                                let label_rect = egui::Rect::from_min_max(
+                                    egui::pos2(tile_rect.min.x + 6.0, tile_rect.max.y - 21.0),
+                                    egui::pos2(tile_rect.max.x - 6.0, tile_rect.max.y - 3.0),
+                                );
+                                let clipped = painter.with_clip_rect(label_rect);
+                                clipped.text(
+                                    egui::pos2(label_rect.min.x, label_rect.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    filename,
+                                    egui::FontId::proportional(11.0),
+                                    text_col,
                                 );
                             }
 
@@ -961,21 +1064,16 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                 let pad = egui::vec2(4.0, 1.5);
                                 let badge_size = galley.size() + pad * 2.0;
                                 let badge_min = egui::pos2(
-                                    tile_rect.left() + 5.0,
-                                    tile_rect.bottom() - badge_size.y - 5.0,
+                                    img_box_rect.left() + 5.0,
+                                    img_box_rect.bottom() - badge_size.y - 5.0,
                                 );
                                 let badge_rect = egui::Rect::from_min_size(badge_min, badge_size);
                                 painter.rect_filled(badge_rect, 3.0, badge_color);
                                 painter.galley(badge_min + pad, galley, egui::Color32::WHITE);
                             }
 
-                            // Hover highlight or Selection overlay
+                            // Hover highlight or clean blue-outline-only Selection highlight
                             if is_selected {
-                                painter.rect_filled(
-                                    tile_rect,
-                                    TILE_RADIUS,
-                                    egui::Color32::from_rgba_unmultiplied(55, 140, 255, 55),
-                                );
                                 painter.rect_stroke(
                                     tile_rect,
                                     TILE_RADIUS,
@@ -984,19 +1082,6 @@ pub fn render_browser(app: &mut PhotoViewerApp, ui: &mut egui::Ui) -> Option<App
                                         egui::Color32::from_rgb(75, 165, 255),
                                     ),
                                     egui::StrokeKind::Inside,
-                                );
-                                let check_center = tile_rect.min + egui::vec2(14.0, 14.0);
-                                painter.circle_filled(
-                                    check_center,
-                                    8.0,
-                                    egui::Color32::from_rgb(55, 145, 255),
-                                );
-                                painter.text(
-                                    check_center,
-                                    egui::Align2::CENTER_CENTER,
-                                    "✓",
-                                    egui::FontId::proportional(11.0),
-                                    egui::Color32::WHITE,
                                 );
                             } else if card_response.hovered() {
                                 painter.rect_stroke(
@@ -2016,7 +2101,7 @@ fn render_folder_modals(app: &mut PhotoViewerApp, ctx: &egui::Context) {
                 });
         }
 
-        FolderModal::Settings { repo_input } => {
+        FolderModal::Settings => {
             let esc = ui_key_escape(ctx);
             egui::Window::new("Flint Settings")
                 .collapsible(false)
@@ -2113,35 +2198,13 @@ fn render_folder_modals(app: &mut PhotoViewerApp, ctx: &egui::Context) {
                         app.config.save();
                     }
                     ui.horizontal(|ui| {
-                        ui.label("GitHub Repo:");
-                        let r = ui.add(
-                            egui::TextEdit::singleline(repo_input)
-                                .hint_text("owner/flint")
-                                .desired_width(240.0),
-                        );
-                        if r.changed() {
-                            app.config.github_repo = repo_input.trim().to_string();
-                            app.config.save();
-                        }
-                    });
-                    ui.horizontal(|ui| {
                         let checking = app.active_update_check.is_some();
                         if ui
                             .add_enabled(!checking, egui::Button::new("Check for Updates Now"))
                             .clicked()
                         {
-                            if let Some(repo) =
-                                crate::updater::effective_repo(&app.config.github_repo)
-                            {
-                                app.active_update_check = Some(
-                                    crate::updater::start_update_check(repo, false, ctx.clone()),
-                                );
-                            } else {
-                                app.set_toast(
-                                    "Enter your GitHub repo (owner/repo) first.".to_string(),
-                                    true,
-                                );
-                            }
+                            app.active_update_check =
+                                Some(crate::updater::start_update_check(false, ctx.clone()));
                         }
                         if checking {
                             ui.spinner();

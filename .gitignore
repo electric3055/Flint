@@ -1,0 +1,9 @@
+@"
+/target/
+Cargo.lock
+*.exe
+*.exe.old
+*.exe.new
+flint_config.json
+portable.txt
+"@ | Out-File -Encoding ascii .gitignore

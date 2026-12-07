@@ -12,9 +12,7 @@ use eframe::egui;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-/// Set this to `"your-github-username/flint"` before publishing your first GitHub Release,
-/// or configure it inside Settings -> Auto-Update.
-pub const DEFAULT_GITHUB_REPO: &str = "electric3055/Flint";
+pub const GITHUB_REPO: &str = "electric3055/Flint";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug)]
@@ -77,17 +75,7 @@ pub fn cleanup_old_exe_on_startup() {
     }
 }
 
-pub fn effective_repo(config_repo: &str) -> Option<String> {
-    let trimmed = config_repo.trim().trim_matches('/');
-    if !trimmed.is_empty() && trimmed.contains('/') {
-        return Some(trimmed.to_string());
-    }
-    let def = DEFAULT_GITHUB_REPO.trim().trim_matches('/');
-    if !def.is_empty() && def.contains('/') {
-        return Some(def.to_string());
-    }
-    None
-}
+
 
 fn parse_semver(tag: &str) -> Option<(u64, u64, u64)> {
     let clean = tag.trim().trim_start_matches('v').trim_start_matches('V');
@@ -106,10 +94,10 @@ fn is_newer_version(latest: &str, current: &str) -> bool {
     }
 }
 
-pub fn start_update_check(repo: String, silent: bool, ctx: egui::Context) -> ActiveUpdateCheck {
+pub fn start_update_check(silent: bool, ctx: egui::Context) -> ActiveUpdateCheck {
     let (tx, rx) = unbounded();
     thread::spawn(move || {
-        let outcome = check_github_release(&repo);
+        let outcome = check_github_release(GITHUB_REPO);
         let _ = tx.send(outcome);
         ctx.request_repaint();
     });

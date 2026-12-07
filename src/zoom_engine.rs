@@ -39,14 +39,15 @@ impl ZoomEngine {
         self.scale = 1.0;
     }
 
-    /// Physical fit-to-viewport scale (capped at 1.0 so small images aren't upscaled by default).
+    /// Physical fit-to-viewport scale (upscales smaller images cleanly via GPU so they fill
+    /// the screen initially, capped at 8.0x for tiny icons).
     pub fn fit_scale_px(viewport_px: egui::Vec2, orig_size: egui::Vec2) -> f32 {
         if orig_size.x <= 0.0 || orig_size.y <= 0.0 {
             return 1.0;
         }
         (viewport_px.x / orig_size.x)
             .min(viewport_px.y / orig_size.y)
-            .min(1.0)
+            .clamp(0.01, 8.0)
     }
 
     /// Compute the exact 1:1 physical-pixel mapping between screen and oriented source image.
@@ -164,7 +165,7 @@ impl ZoomEngine {
         if !self.is_zoomed && response.clicked() {
             if let Some(pos) = response.interact_pointer_pos() {
                 let anchor_src = pointer_to_src(pos, fit_scale, orig_size * 0.5);
-                let target_scale = 1.0_f32.max(fit_scale);
+                let target_scale = if fit_scale < 0.99 { 1.0 } else { (fit_scale * 1.5).min(8.0) };
                 let rel_px = (pos - viewport_points.center()) * ppp;
                 self.scale = target_scale;
                 self.center_px = anchor_src - rel_px / target_scale;
@@ -209,8 +210,9 @@ impl ZoomEngine {
             } else {
                 orig_size * 0.5
             };
-            let new_scale = (cur_scale * factor).clamp(fit_scale, 8.0);
-            if new_scale <= fit_scale * 1.01 {
+            let min_scale = fit_scale.min(1.0);
+            let new_scale = (cur_scale * factor).clamp(min_scale, 8.0);
+            if (new_scale - fit_scale).abs() <= fit_scale * 0.02 && !key_in {
                 self.reset();
             } else {
                 self.scale = new_scale;

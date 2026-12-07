@@ -106,9 +106,7 @@ pub enum FolderModal {
         assoc_files: bool,
         explorer_menu: bool,
     },
-    Settings {
-        repo_input: String,
-    },
+    Settings,
     UpdateAvailable(updater::UpdateInfo),
 }
 
@@ -312,8 +310,7 @@ impl PhotoViewerApp {
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
         let active_update_check = if config.auto_check_updates {
-            updater::effective_repo(&config.github_repo)
-                .map(|repo| updater::start_update_check(repo, true, cc.egui_ctx.clone()))
+            Some(updater::start_update_check(true, cc.egui_ctx.clone()))
         } else {
             None
         };
@@ -1336,10 +1333,25 @@ impl eframe::App for PhotoViewerApp {
     }
 }
 
+fn load_app_icon() -> Option<egui::IconData> {
+    let png_bytes = include_bytes!("../assets/flint_64.png");
+    let img = image::load_from_memory(png_bytes).ok()?.to_rgba8();
+    let (width, height) = img.dimensions();
+    Some(egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    })
+}
+
 fn main() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]);
+    if let Some(icon) = load_app_icon() {
+        viewport = viewport.with_icon(Arc::new(icon));
+    }
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
-        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(
