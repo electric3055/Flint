@@ -1,0 +1,32 @@
+[package]
+name = "flint"
+version = "0.6.0"
+edition = "2021"
+description = "Fast, high-sharpness portable GPU photo browser for Windows"
+
+[dependencies]
+eframe = { version = "0.38", features = ["wgpu"] }
+bytemuck = { version = "1.21", features = ["derive"] }
+image = "0.25"
+crossbeam-channel = "0.5"
+rayon = "1.10"
+jxl = "0.8"
+brotli-decompressor = "6"
+heic = { version = "0.1.6", features = ["av1", "parallel"] }
+kamadak-exif = "0.6"
+chrono = "0.4"
+fast_image_resize = "6.2"
+zune-jpeg = "0.5"
+zune-core = "0.5"
+unicode-bidi = "0.3"
+trash = "5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0" }
+ureq = "3"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

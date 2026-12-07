@@ -1,0 +1,39 @@
+name: Release Flint (Windows Portable)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          Copy-Item target\release\flint.exe .\flint.exe
+          $hash = (Get-FileHash .\flint.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  flint.exe" | Out-File -Encoding ascii checksums.txt
+          Compress-Archive -Path .\flint.exe -DestinationPath .\flint-windows-x64.zip -Force
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            flint.exe
+            flint-windows-x64.zip
+            checksums.txt
+          generate_release_notes: true
